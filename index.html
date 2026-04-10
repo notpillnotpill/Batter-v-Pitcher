@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BvP — Today's MLB Matchups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Archivo+Narrow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0f12;
+    --surface: #161a1f;
+    --surface2: #1d2228;
+    --border: #262c34;
+    --border2: #2e3740;
+    --text: #e8eaed;
+    --muted: #7a8694;
+    --dim: #3d4854;
+    --accent: #e8f04a;
+    --mono: 'DM Mono', monospace;
+    --sans: 'Archivo Narrow', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; }
+  body { max-width: 1600px; margin: 0 auto; padding: 0 20px 60px; }
+
+  .site-header {
+    display: flex; align-items: center; gap: 16px;
+    padding: 24px 0 18px; border-bottom: 1px solid var(--border); margin-bottom: 18px;
+  }
+  .logo { font-family: var(--mono); font-size: 20px; font-weight: 500; color: var(--accent); letter-spacing: -0.5px; }
+  .logo span { color: var(--muted); font-weight: 400; }
+  .today-lbl { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .refresh-btn {
+    font-family: var(--mono); font-size: 12px; color: var(--muted);
+    background: none; border: 1px solid var(--border2); border-radius: 4px;
+    padding: 4px 10px; cursor: pointer; transition: all .15s; margin-left: auto;
+  }
+  .refresh-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+  .games-summary { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .game-chip {
+    font-family: var(--mono); font-size: 11px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 4px; padding: 6px 12px;
+    color: var(--muted); line-height: 1.6;
+  }
+  .game-chip strong { color: var(--text); display: block; font-size: 12px; }
+
+  .filter-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .filter-bar input, .filter-bar select {
+    font-family: var(--mono); font-size: 12px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 4px; color: var(--text);
+    padding: 5px 10px; outline: none;
+  }
+  .filter-bar input { width: 170px; }
+  .filter-bar input:focus, .filter-bar select:focus { border-color: var(--border2); }
+  .filter-bar select option { background: var(--bg); }
+  .filter-lbl { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .res-count { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-left: auto; }
+
+  .legend { display: flex; gap: 14px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
+  .legend-item { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  .tbl-wrap { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; min-width: 1100px; }
+
+  thead th {
+    background: var(--surface2); padding: 8px 10px; text-align: right;
+    font-weight: 500; font-size: 11px; color: var(--muted);
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+    cursor: pointer; user-select: none; transition: color .12s;
+    position: sticky; top: 0; z-index: 1;
+  }
+  thead th:first-child, thead th:nth-child(2), thead th:nth-child(3) { text-align: left; }
+  thead th:hover { color: var(--accent); }
+  thead th.sa { color: var(--accent); }
+  thead th.sa::after { content: ' ↑'; }
+  thead th.sd { color: var(--accent); }
+  thead th.sd::after { content: ' ↓'; }
+
+  /* Thin divider between counting and rate stat groups */
+  thead th.group-sep, tbody td.group-sep {
+    border-left: 1px solid var(--border2);
+  }
+
+  .grp-row td {
+    background: var(--surface2) !important;
+    font-family: var(--mono); font-size: 10px; color: var(--muted);
+    padding: 4px 10px; text-transform: uppercase; letter-spacing: .07em;
+    border-top: 1px solid var(--border2); border-bottom: 1px solid var(--border);
+  }
+
+  tbody tr { border-bottom: 1px solid var(--border); }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:not(.grp-row):hover td { background: var(--surface) !important; }
+  tbody td { padding: 7px 10px; text-align: right; color: var(--text); background: var(--bg); }
+  tbody td:first-child { text-align: left; font-weight: 500; }
+  tbody td:nth-child(2) { text-align: left; }
+  tbody td:nth-child(3) { text-align: left; color: var(--muted); font-size: 11px; }
+
+  .team-pill {
+    font-size: 10px; padding: 1px 6px; border-radius: 3px;
+    border: 1px solid var(--border2); color: var(--muted); white-space: nowrap;
+  }
+  .dim-val { color: var(--dim); }
+  .zero-name { color: var(--muted); }
+
+  .status { padding: 3rem 2rem; text-align: center; font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  .status.err { color: #ff6b35; }
+  .spinner { display: inline-block; animation: spin 1s linear infinite; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #prog-wrap { margin-bottom: 18px; }
+  .prog-lbl { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+  .prog-track { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; height: 4px; overflow: hidden; }
+  .prog-bar { height: 100%; background: var(--accent); transition: width .25s; width: 0%; }
+
+  .note { font-family: var(--mono); font-size: 10px; color: var(--dim); margin-top: 8px; line-height: 1.7; }
+  .empty td { text-align: center; padding: 2rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="logo">BvP<span>.today</span></div>
+  <span id="today-lbl" class="today-lbl"></span>
+  <button class="refresh-btn" onclick="init()">↺ refresh</button>
+</header>
+
+<div id="app">
+  <div class="status"><span class="spinner">⟳</span> Loading today's MLB schedule…</div>
+</div>
+
+<script>
+const MLB = 'https://statsapi.mlb.com/api/v1';
+const now = new Date();
+const pad = n => String(n).padStart(2,'0');
+const dateStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+document.getElementById('today-lbl').textContent =
+  now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+
+let allRows = [];
+let sortCol = null, sortDir = 'desc', minPA = 0, searchTerm = '', pitcherFilter = 'all';
+
+async function get(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+function setApp(html) { document.getElementById('app').innerHTML = html; }
+
+// ─── Aggregate all splits into one career total ────────────────────────────
+// vsPlayerTotal returns one row per season — we must sum counting stats
+// and recompute rate stats ourselves to get correct career totals.
+function aggregateSplits(splits) {
+  if (!splits.length) return null;
+
+  let pa=0, ab=0, h=0, doubles=0, triples=0, hr=0, k=0, bb=0, sf=0, hbp=0;
+
+  for (const sp of splits) {
+    const s = sp.stat;
+    pa       += s.plateAppearances   || 0;
+    ab       += s.atBats             || 0;
+    h        += s.hits               || 0;
+    doubles  += s.doubles            || 0;
+    triples  += s.triples            || 0;
+    hr       += s.homeRuns           || 0;
+    k        += s.strikeOuts         || 0;
+    bb       += s.baseOnBalls        || 0;
+    sf       += s.sacFlies           || 0;
+    hbp      += s.hitByPitch         || 0;
+  }
+
+  if (pa === 0) return null;
+
+  // Recompute rate stats from aggregated counting stats
+  const avg = ab > 0 ? (h / ab) : 0;
+  // OBP = (H + BB + HBP) / (AB + BB + HBP + SF)
+  const obpDen = ab + bb + hbp + sf;
+  const obp = obpDen > 0 ? ((h + bb + hbp) / obpDen) : 0;
+  // SLG = (1B + 2*2B + 3*3B + 4*HR) / AB
+  const singles = h - doubles - triples - hr;
+  const slg = ab > 0 ? ((singles + 2*doubles + 3*triples + 4*hr) / ab) : 0;
+  const ops = obp + slg;
+
+  const fmt3 = v => v.toFixed(3).replace(/^0/, '');  // ".325" style
+  const fmtPct = v => (v * 100).toFixed(1) + '%';
+
+  const kPct  = pa > 0 ? k / pa : 0;
+  const bbPct = pa > 0 ? bb / pa : 0;
+  const ipPct = pa > 0 ? Math.max(0, pa - k - bb) / pa : 0;
+
+  return {
+    pa, ab, h, doubles, triples, hr, k, bb,
+    avg: fmt3(avg),
+    obp: fmt3(obp),
+    slg: fmt3(slg),
+    ops: fmt3(ops),
+    kPct:  fmtPct(kPct),
+    bbPct: fmtPct(bbPct),
+    ipPct: fmtPct(ipPct),
+  };
+}
+
+// ─── Init ──────────────────────────────────────────────────────────────────
+async function init() {
+  setApp('<div class="status"><span class="spinner">⟳</span> Fetching today\'s schedule…</div>');
+  allRows = [];
+  try {
+    const sched = await get(`${MLB}/schedule?sportId=1&date=${dateStr}&hydrate=team,probablePitcher`);
+    const dates = sched.dates || [];
+    if (!dates.length || !dates[0].games.length) {
+      setApp('<div class="status">No MLB games scheduled today.</div>'); return;
+    }
+
+    const games = dates[0].games.map(g => ({
+      label: `${g.teams.away.team.abbreviation} @ ${g.teams.home.team.abbreviation}`,
+      time: g.gameDate
+        ? new Date(g.gameDate).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZoneName:'short'})
+        : 'TBD',
+      away: { name: g.teams.away.team.name, id: g.teams.away.team.id, abbr: g.teams.away.team.abbreviation||'???', pitcher: g.teams.away.probablePitcher||null },
+      home: { name: g.teams.home.team.name, id: g.teams.home.team.id, abbr: g.teams.home.team.abbreviation||'???', pitcher: g.teams.home.probablePitcher||null },
+    }));
+
+    const total = games.length * 2;
+    let done = 0;
+    setApp(`
+      <div id="prog-wrap">
+        <div class="prog-lbl" id="prog-lbl">Fetching rosters and matchup data… (0 / ${total} teams)</div>
+        <div class="prog-track"><div class="prog-bar" id="prog-bar"></div></div>
+      </div>
+    `);
+
+    function tick(msg) {
+      done++;
+      const pct = Math.round(done / total * 100);
+      const b = document.getElementById('prog-bar');
+      const l = document.getElementById('prog-lbl');
+      if (b) b.style.width = pct + '%';
+      if (l) l.textContent = msg;
+    }
+
+    const jobs = games.flatMap(g => [
+      loadTeam(g.away, g.home.pitcher, g.label, g.time)
+        .then(r => { tick(`Loaded ${g.away.abbr} vs ${g.home.pitcher?.fullName||'TBD'}`); return r; }),
+      loadTeam(g.home, g.away.pitcher, g.label, g.time)
+        .then(r => { tick(`Loaded ${g.home.abbr} vs ${g.away.pitcher?.fullName||'TBD'}`); return r; }),
+    ]);
+
+    const results = await Promise.all(jobs);
+    allRows = results.flat();
+    renderPage(games);
+  } catch(e) {
+    setApp(`<div class="status err">⚠ ${e.message}<br><br><small>Open this file directly in Chrome (double-click the .html file).</small></div>`);
+  }
+}
+
+// ─── Load one team vs opposing pitcher ────────────────────────────────────
+async function loadTeam(team, pitcher, gameLabel, gameTime) {
+  const zero = (name) => ({
+    batterName: name, teamAbbr: team.abbr, teamName: team.name,
+    pitcherName: pitcher ? pitcher.fullName : 'TBD',
+    gameLabel, gameTime,
+    pa:0,ab:0,h:0,doubles:0,triples:0,hr:0,k:0,bb:0,
+    avg:null,obp:null,slg:null,ops:null,
+    kPct:null,bbPct:null,ipPct:null,
+  });
+
+  try {
+    const rd = await get(`${MLB}/teams/${team.id}/roster?rosterType=active`);
+    const hitters = (rd.roster||[]).filter(p => p.position?.type !== 'Pitcher');
+
+    return await Promise.all(hitters.map(async p => {
+      const base = zero(p.person.fullName);
+      if (!pitcher) return base;
+
+      try {
+        // vsPlayerTotal returns one row per season — MUST aggregate all rows
+        const d = await get(
+          `${MLB}/people/${p.person.id}/stats?stats=vsPlayerTotal&opposingPlayerId=${pitcher.id}&group=hitting&gameType=R`
+        );
+        const splits = d.stats?.[0]?.splits || [];
+        const agg = aggregateSplits(splits);
+        if (agg) return { ...base, ...agg };
+      } catch {}
+
+      return base;
+    }));
+  } catch { return []; }
+}
+
+// ─── Render page ───────────────────────────────────────────────────────────
+function renderPage(games) {
+  const pitchers = [...new Set(allRows.map(r => r.pitcherName).filter(p => p !== 'TBD'))].sort();
+
+  const chips = games.map(g =>
+    `<div class="game-chip">
+      <strong>${g.label}</strong>
+      ${g.away.pitcher?.fullName||'TBD'} vs ${g.home.pitcher?.fullName||'TBD'}
+      <span style="color:var(--dim)"> · ${g.time}</span>
+    </div>`
+  ).join('');
+
+  setApp(`
+    <div class="games-summary">${chips}</div>
+    <div class="filter-bar">
+      <input type="text" placeholder="Search batter or team…" oninput="doSearch(this.value)" />
+      <span class="filter-lbl">Min PA:</span>
+      <select onchange="doMinPA(this.value)">
+        <option value="0">All</option>
+        <option value="1">1+</option>
+        <option value="5">5+</option>
+        <option value="10">10+</option>
+        <option value="20">20+</option>
+        <option value="50">50+</option>
+      </select>
+      <span class="filter-lbl">Pitcher:</span>
+      <select onchange="doPitcherFilter(this.value)">
+        <option value="all">All games</option>
+        ${pitchers.map(p => `<option value="${p}">${p}</option>`).join('')}
+      </select>
+      <span id="res-count" class="res-count"></span>
+    </div>
+    <div class="legend">
+      <span class="legend-item">— = no prior H2H history on record (0 PA) &nbsp;·&nbsp; K% = K/PA &nbsp;·&nbsp; BB% = BB/PA &nbsp;·&nbsp; InPlay% = (PA−K−BB)/PA</span>
+    </div>
+    <div id="tbl-area"></div>
+    <p class="note">
+      Source: MLB Stats API (statsapi.mlb.com) &nbsp;·&nbsp;
+      Career H2H stats are summed across all seasons vs today's probable starter &nbsp;·&nbsp;
+      Rate stats (AVG/OBP/SLG/OPS) recomputed from aggregated counting stats &nbsp;·&nbsp;
+      0 PA = no matchup history on record
+    </p>
+  `);
+
+  renderTable();
+}
+
+function doSearch(v)        { searchTerm = v.toLowerCase(); renderTable(); }
+function doMinPA(v)         { minPA = parseInt(v); renderTable(); }
+function doPitcherFilter(v) { pitcherFilter = v; renderTable(); }
+
+function doSort(col) {
+  sortDir = sortCol === col ? (sortDir==='desc'?'asc':'desc') : 'desc';
+  sortCol = col;
+  renderTable();
+}
+
+// ─── Table ─────────────────────────────────────────────────────────────────
+function renderTable() {
+  let data = allRows.filter(r => {
+    if (minPA > 0 && r.pa < minPA) return false;
+    if (searchTerm) {
+      const q = searchTerm;
+      if (!r.batterName.toLowerCase().includes(q) &&
+          !r.teamAbbr.toLowerCase().includes(q) &&
+          !r.teamName.toLowerCase().includes(q) &&
+          !r.pitcherName.toLowerCase().includes(q)) return false;
+    }
+    if (pitcherFilter !== 'all' && r.pitcherName !== pitcherFilter) return false;
+    return true;
+  });
+
+  const isSorted = !!sortCol;
+
+  if (isSorted) {
+    data = [...data].sort((a, b) => {
+      // Parse percentage strings back to numbers for sorting
+      const parse = v => {
+        if (v === null || v === undefined) return sortDir==='desc' ? -999 : 999;
+        if (typeof v === 'string' && v.endsWith('%')) return parseFloat(v);
+        return parseFloat(v) || 0;
+      };
+      return sortDir === 'desc' ? parse(b[sortCol]) - parse(a[sortCol]) : parse(a[sortCol]) - parse(b[sortCol]);
+    });
+  } else {
+    data = [...data].sort((a, b) => {
+      if (a.gameLabel !== b.gameLabel) return a.gameLabel.localeCompare(b.gameLabel);
+      if (a.teamName !== b.teamName) return a.teamName.localeCompare(b.teamName);
+      return b.pa - a.pa;
+    });
+  }
+
+  // Columns: batter, team, pitcher | PA AB H 2B 3B HR | AVG OBP SLG OPS | K BB K% BB% InPlay%
+  const cols   = ['batterName','teamAbbr','pitcherName','pa','ab','h','doubles','triples','hr','avg','obp','slg','ops','k','bb','kPct','bbPct','ipPct'];
+  const labels = ['Batter','Team','Pitcher','PA','AB','H','2B','3B','HR','AVG','OBP','SLG','OPS','K','BB','K%','BB%','InPlay%'];
+  // Visual group separators before AVG and K
+  const sepCols = new Set(['avg','k','kPct']);
+
+  const ths = cols.map((c,i) => {
+    const sc = sortCol===c ? (sortDir==='desc'?' sd':' sa') : '';
+    const sep = sepCols.has(c) ? ' group-sep' : '';
+    return `<th class="${sc}${sep}" onclick="doSort('${c}')">${labels[i]}</th>`;
+  }).join('');
+
+  const useGroups = !isSorted && pitcherFilter === 'all' && !searchTerm;
+  let prevGroup = null;
+
+  const rows = data.map(r => {
+    const z = r.pa === 0;
+    let grpHtml = '';
+    const gk = r.gameLabel + '|' + r.teamName;
+    if (useGroups && gk !== prevGroup) {
+      prevGroup = gk;
+      grpHtml = `<tr class="grp-row"><td colspan="${cols.length}">${r.teamAbbr} — vs ${r.pitcherName} &nbsp;·&nbsp; ${r.gameLabel} &nbsp;·&nbsp; ${r.gameTime}</td></tr>`;
+    }
+
+    const dash = `<span class="dim-val">—</span>`;
+
+    const cells = cols.map(c => {
+      const sep = sepCols.has(c) ? ' class="group-sep"' : '';
+      if (c === 'batterName') return `<td${sep} class="${z?'zero-name':''}">${r.batterName}</td>`;
+      if (c === 'teamAbbr')   return `<td${sep}><span class="team-pill">${r.teamAbbr}</span></td>`;
+      if (c === 'pitcherName') return `<td${sep}>${r.pitcherName}</td>`;
+      // All other columns: show dash if 0 PA
+      const val = r[c];
+      const display = z ? dash : (val !== null && val !== undefined ? val : dash);
+      return `<td${sep} class="${z?'dim-val':''}">${display}</td>`;
+    }).join('');
+
+    return grpHtml + `<tr>${cells}</tr>`;
+  }).join('');
+
+  const withPA = data.filter(r => r.pa > 0).length;
+
+  document.getElementById('tbl-area').innerHTML = `
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr>${ths}</tr></thead>
+        <tbody>${rows || '<tr class="empty"><td colspan="' + cols.length + '">No results match your filters.</td></tr>'}</tbody>
+      </table>
+    </div>`;
+
+  const rc = document.getElementById('res-count');
+  if (rc) rc.textContent = `${data.length} batters · ${withPA} with H2H history`;
+}
+
+init();
+</script>
+</body>
+</html>
